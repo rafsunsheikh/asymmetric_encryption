@@ -1,318 +1,144 @@
 import base64
-import json
 import streamlit as st
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.backends import default_backend
 
-st.set_page_config(page_title="Asymmetric Crypto Demo", page_icon="🔐", layout="centered")
-st.title("🔐 Asymmetric Cryptography Demonstration")
+# ---------------- UI basics ----------------
+st.set_page_config(page_title="Simple Public-Key Messaging", page_icon="🔐", layout="centered")
+st.title("🔐 Simple Public-Key Messaging (Classroom Demo)")
+st.caption("Generate your keys → share your PUBLIC key → encrypt to a friend → decrypt messages sent to you.")
 
-st.markdown(
-    """
-This app shows:
-- **Encrypt/Decrypt (confidentiality):** Encrypt with recipient's **public key**, decrypt with your **private key**.
-- **Sign/Verify (authenticity):** Sign with your **private key**, verify with someone's **public key**.
-- **Peer-to-Peer (Sign + Encrypt):** Sender **signs** with their private key **then encrypts** for the recipient's public key. Recipient **decrypts** with their private key and **verifies** with sender's public key.
-"""
-)
-
-# --- Session state for generated keys ---
+# ---------------- session state ----------------
 if "private_key_pem" not in st.session_state:
     st.session_state.private_key_pem = ""
 if "public_key_pem" not in st.session_state:
     st.session_state.public_key_pem = ""
 
-with st.sidebar:
-    st.header("Key Generation")
-    key_size = st.selectbox("RSA key size (bits)", [2048, 3072, 4096], index=0, key="keysize_select")
-    if st.button("Generate New RSA Keypair", key="btn_gen_keys"):
-        private_key = rsa.generate_private_key(
-            public_exponent=65537, key_size=key_size, backend=default_backend()
-        )
-        private_pem = private_key.private_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PrivateFormat.PKCS8,
-            encryption_algorithm=serialization.NoEncryption(),
-        )
-        public_pem = private_key.public_key().public_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PublicFormat.SubjectPublicKeyInfo,
-        )
-        st.session_state.private_key_pem = private_pem.decode("utf-8")
-        st.session_state.public_key_pem = public_pem.decode("utf-8")
-        st.success("New RSA keypair generated and loaded into the app.")
-
-    st.markdown("#### Your Private Key (PEM)")
-    st.text_area(
-        "private_key",
-        value=st.session_state.private_key_pem,
-        key="private_key_text",
-        height=180,
-        label_visibility="collapsed",
-    )
-    st.download_button(
-        "⬇️ Download Private Key",
-        data=st.session_state.private_key_pem.encode("utf-8"),
-        file_name="private_key.txt",
-        mime="text/plain",
-        disabled=(st.session_state.private_key_pem == ""),
-        key="dl_priv_txt",
-    )
-
-    st.markdown("#### Your Public Key (PEM)")
-    st.text_area(
-        "public_key",
-        value=st.session_state.public_key_pem,
-        key="public_key_text",
-        height=120,
-        label_visibility="collapsed",
-    )
-    st.download_button(
-        "⬇️ Download Public Key",
-        data=st.session_state.public_key_pem.encode("utf-8"),
-        file_name="public_key.txt",
-        mime="text/plain",
-        disabled=(st.session_state.public_key_pem == ""),
-        key="dl_pub_txt",
-    )
-
-tabs = st.tabs(["🔏 Encrypt / Decrypt", "✍️ Sign / Verify", "🗣️ Peer-to-Peer (Sign + Encrypt)"])
-
-# ---------- Utilities ----------
-def load_public_key(pem_str: str):
-    return serialization.load_pem_public_key(pem_str.encode("utf-8"), backend=default_backend())
-
-def load_private_key(pem_str: str):
-    return serialization.load_pem_private_key(pem_str.encode("utf-8"), password=None, backend=default_backend())
-
+# ---------------- helpers (kept tiny) ----------------
 def b64e(b: bytes) -> str:
     return base64.b64encode(b).decode("utf-8")
 
 def b64d(s: str) -> bytes:
     return base64.b64decode(s.encode("utf-8"))
 
-# ---------- Encrypt / Decrypt ----------
-with tabs[0]:
-    st.subheader("Encrypt with Recipient's Public Key")
-    st.caption("Confidentiality: only the holder of the corresponding private key can decrypt.")
-    rec_pub = st.text_area(
-        "Recipient Public Key (PEM)",
-        value="",
-        height=120,
-        placeholder="-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----",
-        key="encrypt_recipient_pub",
-    )
-    plaintext = st.text_area(
-        "Plaintext to Encrypt",
-        value="",
-        height=120,
-        placeholder="Type your message here...",
-        key="encrypt_plaintext",
+def load_public_key(pem_str: str):
+    # minimal normalization so pasting works
+    s = pem_str.strip().replace("\r\n", "\n").replace("\r", "\n")
+    return serialization.load_pem_public_key(s.encode("utf-8"), backend=default_backend())
+
+def load_private_key(pem_str: str):
+    s = pem_str.strip().replace("\r\n", "\n").replace("\r", "\n")
+    return serialization.load_pem_private_key(s.encode("utf-8"), password=None, backend=default_backend())
+
+# ---------------- sidebar: my keys ----------------
+with st.sidebar:
+    st.header("My Keys")
+    if st.button("Generate Keys", key="btn_gen"):
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048, backend=default_backend())
+        priv_pem = private_key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ).decode("utf-8")
+        pub_pem = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        ).decode("utf-8")
+
+        st.session_state.private_key_pem = priv_pem
+        st.session_state.public_key_pem = pub_pem
+        st.success("New RSA keypair generated.")
+
+    st.markdown("**Your Private Key (keep secret!)**")
+    st.text_area("my_priv", value=st.session_state.private_key_pem, height=160, key="my_priv_ta", label_visibility="collapsed")
+    st.download_button(
+        "⬇️ Download Private Key (.txt)",
+        data=st.session_state.private_key_pem.encode("utf-8"),
+        file_name="private_key.txt",
+        mime="text/plain",
+        disabled=(st.session_state.private_key_pem == ""),
+        key="dl_priv",
     )
 
+    st.markdown("**Your Public Key (share with friends)**")
+    st.text_area("my_pub", value=st.session_state.public_key_pem, height=120, key="my_pub_ta", label_visibility="collapsed")
+    st.download_button(
+        "⬇️ Download Public Key (.txt)",
+        data=st.session_state.public_key_pem.encode("utf-8"),
+        file_name="public_key.txt",
+        mime="text/plain",
+        disabled=(st.session_state.public_key_pem == ""),
+        key="dl_pub",
+    )
+
+# ---------------- main: two simple panels ----------------
+col1, col2 = st.columns(2)
+
+with col1:
+    st.subheader("Send a Message")
+    st.caption("Paste your friend’s **Public Key**, type a message, click **Encrypt**, then send the Base64 output to your friend.")
+    rec_pub = st.text_area(
+        "Friend’s Public Key (PEM)",
+        value="",
+        placeholder="-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----",
+        height=140,
+        key="send_pub",
+    )
+    msg = st.text_area("Message", value="", height=120, key="send_msg")
     if st.button("Encrypt", key="btn_encrypt"):
         try:
             if not rec_pub.strip():
-                st.error("Please provide the recipient's public key in PEM format.")
-            elif plaintext == "":
-                st.error("Please provide plaintext to encrypt.")
+                st.error("Please paste your friend's PUBLIC key.")
+            elif msg == "":
+                st.error("Type a message to encrypt.")
             else:
-                pubkey = load_public_key(rec_pub)
-                ciphertext = pubkey.encrypt(
-                    plaintext.encode("utf-8"),
+                pub = load_public_key(rec_pub)
+                ct = pub.encrypt(
+                    msg.encode("utf-8"),
                     padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
                 )
-                st.success("Encrypted! Copy or download the Base64 ciphertext below.")
-                ct_b64 = b64e(ciphertext)
+                ct_b64 = b64e(ct)
+                st.success("Copy this ciphertext and send it to your friend:")
                 st.code(ct_b64, language="text")
-                st.download_button("⬇️ Download Ciphertext", data=ct_b64, file_name="ciphertext.b64", mime="text/plain", key="dl_ct_enc")
+                st.download_button("⬇️ Download Ciphertext (.txt)", data=ct_b64, file_name="ciphertext.txt", mime="text/plain", key="dl_ctxt")
         except Exception as e:
             st.error(f"Encryption failed: {e}")
 
-    st.markdown("---")
-    st.subheader("Decrypt with Your Private Key")
-    st.caption("Paste Base64 ciphertext that was encrypted to **your** public key.")
-    my_priv = st.text_area("Your Private Key (PEM)", value=st.session_state.private_key_text, height=130, key="decrypt_my_private_key")
-    ciphertext_b64 = st.text_area("Ciphertext (Base64)", value="", height=120, placeholder="Paste ciphertext here...", key="decrypt_ciphertext_b64")
-
+with col2:
+    st.subheader("Read a Message")
+    st.caption("Paste **your Private Key** and the Base64 ciphertext you received. Click **Decrypt**.")
+    my_priv = st.text_area(
+        "Your Private Key (PEM)",
+        value=st.session_state.private_key_pem,
+        height=140,
+        key="read_priv",
+    )
+    ct_in = st.text_area("Ciphertext (Base64)", value="", height=120, key="read_ct")
     if st.button("Decrypt", key="btn_decrypt"):
         try:
             if not my_priv.strip():
-                st.error("Please provide your private key in PEM format.")
-            elif ciphertext_b64.strip() == "":
-                st.error("Please provide Base64 ciphertext.")
+                st.error("Please paste your PRIVATE key.")
+            elif ct_in.strip() == "":
+                st.error("Paste the Base64 ciphertext you received.")
             else:
-                privkey = load_private_key(my_priv)
-                plaintext_bytes = privkey.decrypt(
-                    b64d(ciphertext_b64),
+                priv = load_private_key(my_priv)
+                pt = priv.decrypt(
+                    b64d(ct_in),
                     padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
                 )
-                st.success("Decrypted plaintext:")
-                st.code(plaintext_bytes.decode("utf-8"), language="text")
+                st.success("Decrypted message:")
+                st.code(pt.decode("utf-8"), language="text")
         except Exception as e:
             st.error(f"Decryption failed: {e}")
 
-# ---------- Sign / Verify ----------
-with tabs[1]:
-    st.subheader("Sign with Your Private Key")
-    st.caption("Authenticity & Integrity: anyone with your public key can verify you signed it.")
-    sign_priv = st.text_area("Your Private Key (PEM)", value=st.session_state.private_key_text, height=130, key="sign_my_private_key")
-    message_to_sign = st.text_area("Message to Sign", value="", height=120, placeholder="Type the message you want to sign...", key="sign_message")
-
-    if st.button("Sign", key="btn_sign"):
-        try:
-            if not sign_priv.strip():
-                st.error("Please provide your private key in PEM format.")
-            elif message_to_sign == "":
-                st.error("Please provide a message to sign.")
-            else:
-                privkey = load_private_key(sign_priv)
-                signature = privkey.sign(
-                    message_to_sign.encode("utf-8"),
-                    padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
-                    hashes.SHA256(),
-                )
-                sig_b64 = b64e(signature)
-                st.success("Signature created (Base64):")
-                st.code(sig_b64, language="text")
-                st.download_button("⬇️ Download Signature", data=sig_b64, file_name="signature.b64", mime="text/plain", key="dl_sig")
-        except Exception as e:
-            st.error(f"Signing failed: {e}")
-
-    st.markdown("---")
-    st.subheader("Verify with Someone's Public Key")
-    st.caption("Verifies the signature matches the message and the given public key.")
-    verify_pub = st.text_area("Signer’s Public Key (PEM)", value=st.session_state.public_key_text, height=120, key="verify_signer_public_key")
-    message_to_verify = st.text_area("Original Message", value="", height=120, placeholder="Paste the original message...", key="verify_original_message")
-    signature_b64 = st.text_input("Signature (Base64)", value="", placeholder="Paste signature in Base64...", key="verify_signature_b64")
-
-    if st.button("Verify", key="btn_verify"):
-        try:
-            if not verify_pub.strip():
-                st.error("Please provide the signer's public key in PEM format.")
-            elif message_to_verify == "":
-                st.error("Please provide the original message.")
-            elif signature_b64.strip() == "":
-                st.error("Please provide the Base64 signature.")
-            else:
-                pubkey = load_public_key(verify_pub)
-                pubkey.verify(
-                    b64d(signature_b64),
-                    message_to_verify.encode("utf-8"),
-                    padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
-                    hashes.SHA256(),
-                )
-                st.success("✅ Signature is VALID for this message and public key.")
-        except Exception as e:
-            st.error(f"❌ Verification failed: {e}")
-
-# ---------- Peer-to-Peer (Sign + Encrypt) ----------
-with tabs[2]:
-    st.subheader("Sender: Sign with Private Key, then Encrypt for Recipient")
-    st.caption("Produces a single Base64 ciphertext containing the message and signature, encrypted to the recipient.")
-
-    p2p_sender_priv = st.text_area("Sender's Private Key (PEM)", value=st.session_state.private_key_text, height=130, key="p2p_sender_priv")
-    p2p_recipient_pub = st.text_area("Recipient's Public Key (PEM)", value="", height=120, placeholder="-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----", key="p2p_recipient_pub")
-    p2p_plaintext = st.text_area("Message to Send", value="", height=120, placeholder="Type your message here...", key="p2p_message")
-
-    if st.button("Create Encrypted P2P Message", key="btn_p2p_encrypt"):
-        try:
-            if not p2p_sender_priv.strip():
-                st.error("Please provide the sender's private key (PEM).")
-            elif not p2p_recipient_pub.strip():
-                st.error("Please provide the recipient's public key (PEM).")
-            elif p2p_plaintext == "":
-                st.error("Please provide a message.")
-            else:
-                sender_priv = load_private_key(p2p_sender_priv)
-                recipient_pub = load_public_key(p2p_recipient_pub)
-
-                # 1) Sign plaintext with sender's private key
-                signature = sender_priv.sign(
-                    p2p_plaintext.encode("utf-8"),
-                    padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
-                    hashes.SHA256(),
-                )
-
-                # 2) Package message+signature into JSON, then encrypt to recipient's public key
-                payload = {
-                    "m": p2p_plaintext,           # original message as UTF-8 string
-                    "sig": b64e(signature),       # Base64 signature
-                    "alg": "RSA-PSS(SHA256)+RSA-OAEP(SHA256)"  # helpful metadata
-                }
-                payload_bytes = json.dumps(payload).encode("utf-8")
-
-                ciphertext = recipient_pub.encrypt(
-                    payload_bytes,
-                    padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
-                )
-
-                ct_b64 = b64e(ciphertext)
-                st.success("P2P ciphertext (Base64):")
-                st.code(ct_b64, language="text")
-                st.download_button("⬇️ Download P2P Ciphertext", data=ct_b64, file_name="p2p_ciphertext.b64", mime="text/plain", key="dl_p2p_ct")
-        except Exception as e:
-            st.error(f"P2P encryption failed: {e}")
-
-    st.markdown("---")
-    st.subheader("Recipient: Decrypt with Private Key, then Verify with Sender's Public Key")
-    st.caption("Paste the Base64 ciphertext from the sender. You’ll get the plaintext and a verification result.")
-
-    p2p_recipient_priv = st.text_area("Recipient's Private Key (PEM)", value=st.session_state.private_key_text, height=130, key="p2p_recipient_priv")
-    p2p_sender_pub = st.text_area("Sender's Public Key (PEM)", value=st.session_state.public_key_text, height=120, key="p2p_sender_pub")
-    p2p_ciphertext_b64 = st.text_area("P2P Ciphertext (Base64)", value="", height=120, placeholder="Paste P2P ciphertext here...", key="p2p_ciphertext")
-
-    if st.button("Decrypt & Verify", key="btn_p2p_decrypt"):
-        try:
-            if not p2p_recipient_priv.strip():
-                st.error("Please provide the recipient's private key (PEM).")
-            elif not p2p_sender_pub.strip():
-                st.error("Please provide the sender's public key (PEM).")
-            elif p2p_ciphertext_b64.strip() == "":
-                st.error("Please provide the Base64 ciphertext.")
-            else:
-                recipient_priv = load_private_key(p2p_recipient_priv)
-                sender_pub = load_public_key(p2p_sender_pub)
-
-                # 1) Decrypt with recipient's private key
-                decrypted_payload = recipient_priv.decrypt(
-                    b64d(p2p_ciphertext_b64),
-                    padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
-                )
-
-                # 2) Parse JSON and verify signature using sender's public key
-                payload = json.loads(decrypted_payload.decode("utf-8"))
-                msg = payload.get("m", "")
-                sig_b64 = payload.get("sig", "")
-
-                if msg == "" or sig_b64 == "":
-                    st.error("Decrypted payload missing fields.")
-                else:
-                    try:
-                        sender_pub.verify(
-                            b64d(sig_b64),
-                            msg.encode("utf-8"),
-                            padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
-                            hashes.SHA256(),
-                        )
-                        st.success("✅ Signature VALID. Message integrity and sender authenticity confirmed.")
-                    except Exception as ve:
-                        st.error(f"❌ Signature verification failed: {ve}")
-
-                    st.markdown("**Decrypted Message:**")
-                    st.code(msg, language="text")
-        except Exception as e:
-            st.error(f"P2P decryption failed: {e}")
-
 st.markdown("---")
-with st.expander("Notes & Tips"):
+with st.expander("How to use (students)"):
     st.markdown(
         """
-- Keys are handled in-memory for demo purposes; don’t use this UI for production secrets.
-- **Encryption:** RSA-OAEP (SHA-256). **Signatures:** RSA-PSS (SHA-256).
-- The P2P flow is a standard **sign-then-encrypt** construction matching your requested key usage semantics.
-- Ciphertexts and signatures are Base64 for easy copy/share.
+1. Click **Generate Keys** (left).  
+2. **Copy your PUBLIC key** and send it to friends.  
+3. To **send**: paste your friend's PUBLIC key, type a message, click **Encrypt** → send the Base64 text.  
+4. To **read**: paste **your PRIVATE key** and the Base64 text you received → **Decrypt**.
 """
     )
-
