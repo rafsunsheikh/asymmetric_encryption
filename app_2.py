@@ -54,10 +54,10 @@ with st.sidebar:
     st.download_button(
         "⬇️ Download Private Key",
         data=st.session_state.private_key_pem.encode("utf-8"),
-        file_name="private_key.pem",
-        mime="application/x-pem-file",
+        file_name="private_key.txt",
+        mime="text/plain",
         disabled=(st.session_state.private_key_pem == ""),
-        key="dl_priv",
+        key="dl_priv_txt",
     )
 
     st.markdown("#### Your Public Key (PEM)")
@@ -71,10 +71,10 @@ with st.sidebar:
     st.download_button(
         "⬇️ Download Public Key",
         data=st.session_state.public_key_pem.encode("utf-8"),
-        file_name="public_key.pem",
-        mime="application/x-pem-file",
+        file_name="public_key.txt",
+        mime="text/plain",
         disabled=(st.session_state.public_key_pem == ""),
-        key="dl_pub",
+        key="dl_pub_txt",
     )
 
 tabs = st.tabs(["🔏 Encrypt / Decrypt", "✍️ Sign / Verify", "🗣️ Peer-to-Peer (Sign + Encrypt)"])
@@ -315,3 +315,4 @@ with st.expander("Notes & Tips"):
 - Ciphertexts and signatures are Base64 for easy copy/share.
 """
     )
+
