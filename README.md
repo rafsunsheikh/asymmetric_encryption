@@ -298,7 +298,7 @@ from cryptography.hazmat.backends import default_backend
 
 ## 📄 License
 
-Choose a license that fits your needs (e.g., MIT, Apache-2.0). Add a `LICENSE` file accordingly.
+MIT
 
 ---
 
