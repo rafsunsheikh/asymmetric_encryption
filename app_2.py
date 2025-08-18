@@ -4,6 +4,9 @@ import streamlit as st
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.backends import default_backend
+import os
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
 
 st.set_page_config(page_title="Asymmetric Crypto Demo", page_icon="🔐", layout="centered")
 st.title("🔐 Asymmetric Cryptography Demonstration")
@@ -228,32 +231,57 @@ with tabs[2]:
                 sender_priv = load_private_key(p2p_sender_priv)
                 recipient_pub = load_public_key(p2p_recipient_pub)
 
-                # 1) Sign plaintext with sender's private key
+                # 1) Sign plaintext with sender's private key (RSA-PSS, SHA-256)
                 signature = sender_priv.sign(
                     p2p_plaintext.encode("utf-8"),
                     padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
                     hashes.SHA256(),
                 )
 
-                # 2) Package message+signature into JSON, then encrypt to recipient's public key
+                # 2) Build payload to protect with symmetric encryption
                 payload = {
-                    "m": p2p_plaintext,           # original message as UTF-8 string
-                    "sig": b64e(signature),       # Base64 signature
-                    "alg": "RSA-PSS(SHA256)+RSA-OAEP(SHA256)"  # helpful metadata
+                    "m": p2p_plaintext,            # original message
+                    "sig": b64e(signature),        # Base64 signature
+                    "alg": "RSA-PSS(SHA256)+AES-GCM(256)+RSA-OAEP(SHA256)"
                 }
                 payload_bytes = json.dumps(payload).encode("utf-8")
 
-                ciphertext = recipient_pub.encrypt(
-                    payload_bytes,
-                    padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
+                # 3) Symmetric encrypt (AES-GCM) the payload
+                aes_key = AESGCM.generate_key(bit_length=256)   # 32 bytes
+                aesgcm = AESGCM(aes_key)
+                nonce = os.urandom(12)                          # 96-bit nonce for GCM
+                ct = aesgcm.encrypt(nonce, payload_bytes, None) # associated_data=None
+
+                # 4) Encrypt the AES key with recipient's RSA public key (OAEP-SHA256)
+                enc_key = recipient_pub.encrypt(
+                    aes_key,
+                    padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()),
+                                algorithm=hashes.SHA256(),
+                                label=None),
                 )
 
-                ct_b64 = b64e(ciphertext)
+                # 5) Package fields and output a single Base64 blob (of the JSON)
+                envelope = {
+                    "k": b64e(enc_key),     # RSA-encrypted AES key
+                    "n": b64e(nonce),       # AES-GCM nonce
+                    "c": b64e(ct),          # AES-GCM ciphertext (includes auth tag)
+                    "v": 1,                 # version field for future-proofing
+                    "alg": "RSA-OAEP(SHA256)+AES-GCM(256)"
+                }
+                envelope_b64 = b64e(json.dumps(envelope).encode("utf-8"))
+
                 st.success("P2P ciphertext (Base64):")
-                st.code(ct_b64, language="text")
-                st.download_button("⬇️ Download P2P Ciphertext", data=ct_b64, file_name="p2p_ciphertext.b64", mime="text/plain", key="dl_p2p_ct")
+                st.code(envelope_b64, language="text")
+                st.download_button(
+                    "⬇️ Download P2P Ciphertext",
+                    data=envelope_b64,
+                    file_name="p2p_ciphertext.b64",
+                    mime="text/plain",
+                    key="dl_p2p_ct"
+                )
         except Exception as e:
             st.error(f"P2P encryption failed: {e}")
+
 
     st.markdown("---")
     st.subheader("Recipient: Decrypt with Private Key, then Verify with Sender's Public Key")
@@ -275,35 +303,51 @@ with tabs[2]:
                 recipient_priv = load_private_key(p2p_recipient_priv)
                 sender_pub = load_public_key(p2p_sender_pub)
 
-                # 1) Decrypt with recipient's private key
-                decrypted_payload = recipient_priv.decrypt(
-                    b64d(p2p_ciphertext_b64),
-                    padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
+                # 1) Decode the outer Base64 and parse the envelope JSON
+                envelope_json = b64d(p2p_ciphertext_b64).decode("utf-8")
+                env = json.loads(envelope_json)
+                enc_key_b64 = env.get("k"); nonce_b64 = env.get("n"); ct_b64 = env.get("c")
+
+                if not enc_key_b64 or not nonce_b64 or not ct_b64:
+                    st.error("Ciphertext envelope missing fields.")
+                    st.stop()
+
+                # 2) RSA-decrypt the AES key
+                aes_key = recipient_priv.decrypt(
+                    b64d(enc_key_b64),
+                    padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()),
+                                algorithm=hashes.SHA256(),
+                                label=None),
                 )
 
-                # 2) Parse JSON and verify signature using sender's public key
-                payload = json.loads(decrypted_payload.decode("utf-8"))
+                # 3) AES-GCM decrypt the payload
+                aesgcm = AESGCM(aes_key)
+                payload_bytes = aesgcm.decrypt(b64d(nonce_b64), b64d(ct_b64), None)
+                payload = json.loads(payload_bytes.decode("utf-8"))
+
                 msg = payload.get("m", "")
                 sig_b64 = payload.get("sig", "")
-
                 if msg == "" or sig_b64 == "":
                     st.error("Decrypted payload missing fields.")
-                else:
-                    try:
-                        sender_pub.verify(
-                            b64d(sig_b64),
-                            msg.encode("utf-8"),
-                            padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
-                            hashes.SHA256(),
-                        )
-                        st.success("✅ Signature VALID. Message integrity and sender authenticity confirmed.")
-                    except Exception as ve:
-                        st.error(f"❌ Signature verification failed: {ve}")
+                    st.stop()
 
-                    st.markdown("**Decrypted Message:**")
-                    st.code(msg, language="text")
+                # 4) Verify signature with sender's public key (RSA-PSS, SHA-256)
+                try:
+                    sender_pub.verify(
+                        b64d(sig_b64),
+                        msg.encode("utf-8"),
+                        padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
+                        hashes.SHA256(),
+                    )
+                    st.success("✅ Signature VALID. Message integrity and sender authenticity confirmed.")
+                except Exception as ve:
+                    st.error(f"❌ Signature verification failed: {ve}")
+
+                st.markdown("**Decrypted Message:**")
+                st.code(msg, language="text")
         except Exception as e:
             st.error(f"P2P decryption failed: {e}")
+
 
 st.markdown("---")
 with st.expander("Notes & Tips"):
