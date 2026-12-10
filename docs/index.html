@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Asymmetric encryption, step by step: a Streamlit teaching app</title>
+<meta name="description" content="A small Streamlit app for students that shows RSA encryption, digital signatures and sign-then-encrypt with real keys, one step at a time. For learning, not for protecting real data.">
+<meta name="theme-color" content="#3d0012">
+<link rel="preload" href="fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="wordmark" href="#top">asymmetric_encryption</a>
+  <nav aria-label="Sections">
+    <a href="#try">Try it</a>
+    <a href="#steps">Steps</a>
+    <a href="#limits">Limits</a>
+    <a href="#run">Run it</a>
+  </nav>
+  <a class="btn btn-small" href="https://github.com/rafsunsheikh/asymmetric_encryption">GitHub</a>
+</header>
+
+<main id="main">
+
+<section class="hero" id="top" aria-labelledby="hero-title">
+  <div class="hero-text">
+    <h1 id="hero-title">Public keys, step by step</h1>
+    <p class="lead">A small Streamlit app for students. It shows RSA encryption, digital signatures and sign-then-encrypt with real keys made on your own computer, one step at a time.</p>
+    <p class="hero-note">For learning only. Do not use it to protect real data or real keys.</p>
+    <div class="actions">
+      <a class="btn" href="https://github.com/rafsunsheikh/asymmetric_encryption">
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="18" height="18"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        See the code on GitHub
+      </a>
+      <a class="textlink" href="#run">Run it on your computer</a>
+    </div>
+  </div>
+  <figure class="lock lock-hero">
+    <div class="lock-top">
+      <svg class="shackle" viewBox="0 0 200 110" aria-hidden="true"><path d="M44 110V66a56 56 0 0 1 112 0v22"/></svg>
+      <figcaption>The app as it opens, running on 127.0.0.1.</figcaption>
+    </div>
+    <div class="lock-body">
+      <img src="img/app-start.webp" width="1440" height="900" alt="The app when it first opens: a key generation sidebar on the left, and on the right the title, a for-learning-only warning and three tabs: Encrypt and Decrypt, Sign and Verify, Peer-to-Peer." fetchpriority="high">
+    </div>
+  </figure>
+</section>
+
+<section class="try" id="try" aria-labelledby="try-title">
+  <div class="try-text reveal">
+    <h2 id="try-title">Snap the padlock shut</h2>
+    <p>A public key works like an open padlock. You can hand out copies to anyone. Anyone can snap one shut on a message, but only you hold the key that opens it: your private key.</p>
+    <p>Try it here. This box uses your browser's own Web Crypto with the same settings as the app: RSA 2048, OAEP padding, SHA-256. Nothing leaves this page.</p>
+    <ul class="arches">
+      <li>Lock the same words twice and you get two different results. OAEP adds fresh random bytes every time, so nobody can spot a repeated message.</li>
+      <li>A 2048-bit key can lock at most 190 bytes. Longer messages need the app's sign-then-encrypt tab, which locks the text with AES and only the AES key with RSA.</li>
+    </ul>
+  </div>
+  <div class="demo reveal" data-ui id="demo">
+    <h3 class="demo-title">Lock and unlock</h3>
+    <p class="demo-status" id="demo-status" role="status">Step one: make a keypair.</p>
+    <button class="btn" type="button" id="btn-keys">Make a keypair</button>
+    <label for="demo-msg">Your message</label>
+    <textarea id="demo-msg" rows="3" maxlength="400" aria-describedby="demo-count">Meet me at the library at 3 pm.</textarea>
+    <p class="demo-count" id="demo-count">31 of 190 bytes</p>
+    <div class="demo-row">
+      <button class="btn" type="button" id="btn-lock" disabled>Lock with the public key</button>
+    </div>
+    <p class="demo-label">Locked message (Base64)</p>
+    <pre class="demo-out" id="demo-cipher"><code>Nothing locked yet.</code></pre>
+    <div class="demo-row">
+      <button class="btn btn-quiet" type="button" id="btn-open" disabled>Open with my private key</button>
+      <button class="btn btn-quiet" type="button" id="btn-wrong" disabled>Try a stranger's private key</button>
+    </div>
+    <p class="demo-result" id="demo-result" aria-live="polite"></p>
+    <noscript><p class="demo-status">This box needs JavaScript. The screenshots below show the same steps in the app.</p></noscript>
+  </div>
+</section>
+
+<section class="steps" id="steps" aria-labelledby="steps-title">
+  <div class="steps-head reveal">
+    <h2 id="steps-title">What the app walks you through</h2>
+    <p>Every picture here is a real screenshot of the app running on a laptop, with a throwaway key made just for it. Point at a step, or tap it, to see it.</p>
+  </div>
+  <div class="steps-grid">
+    <ol class="index" id="step-index">
+      <li class="tone-1">
+        <button type="button" class="index-row" aria-controls="step-frame" data-img="img/step-keys.webp" data-w="300" data-h="900" data-alt="The sidebar after pressing Generate New RSA Keypair: a green success note, then the new private key and public key in PEM text boxes, each with a download button.">
+          <span class="index-name">Make a keypair</span>
+          <span class="index-text">Pick 2048, 3072 or 4096 bits and press one button. The private key and public key appear as PEM text and fill every key box in the app.</span>
+        </button>
+        <img class="index-inline" src="img/step-keys.webp" width="300" height="900" loading="lazy" alt="The sidebar after pressing Generate New RSA Keypair, showing the new private and public keys.">
+      </li>
+      <li class="tone-2">
+        <button type="button" class="index-row" aria-controls="step-frame" data-img="img/step-encrypt.webp" data-w="720" data-h="430" data-alt="The Encrypt tab: a recipient public key is pasted in and the message Meet me at the library at 3 pm is typed above the Encrypt button.">
+          <span class="index-name">Lock a message for someone</span>
+          <span class="index-text">Paste the other person's public key, type a message and press Encrypt. You get Base64 text that only their private key can open.</span>
+        </button>
+        <img class="index-inline" src="img/step-encrypt.webp" width="720" height="430" loading="lazy" alt="The Encrypt tab with a public key and a short message filled in.">
+      </li>
+      <li class="tone-3">
+        <button type="button" class="index-row" aria-controls="step-frame" data-img="img/step-decrypt.webp" data-w="720" data-h="575" data-alt="The Decrypt section: the private key and the Base64 ciphertext are filled in, and under the Decrypt button the result reads Meet me at the library at 3 pm.">
+          <span class="index-name">Open it with the private key</span>
+          <span class="index-text">The person who owns the matching private key pastes the Base64 text and presses Decrypt. The original words come back.</span>
+        </button>
+        <img class="index-inline" src="img/step-decrypt.webp" width="720" height="575" loading="lazy" alt="The Decrypt section showing the recovered message Meet me at the library at 3 pm.">
+      </li>
+      <li class="tone-4">
+        <button type="button" class="index-row" aria-controls="step-frame" data-img="img/step-verify-ok.webp" data-w="720" data-h="575" data-alt="The Verify section: the signer's public key, the message I, Alice, agree to lend Bob 20 dollars, and the signature are filled in, with a green note saying the signature is valid.">
+          <span class="index-name">Sign, then check the signature</span>
+          <span class="index-text">Sign a message with your private key. Anyone with your public key can check that you wrote it and that not one letter has changed.</span>
+        </button>
+        <img class="index-inline" src="img/step-verify-ok.webp" width="720" height="575" loading="lazy" alt="The Verify section with a green note: the signature is valid for this message and public key.">
+      </li>
+      <li class="tone-5">
+        <button type="button" class="index-row" aria-controls="step-frame" data-img="img/step-p2p-recipient.webp" data-w="720" data-h="790" data-alt="The Peer-to-Peer recipient section: after Decrypt and Verify, a green note says the signature is valid, and the decrypted message reads The exam answers are in the blue folder. Do not share them.">
+          <span class="index-name">Sign, then encrypt, like a real message</span>
+          <span class="index-text">The sender signs with their private key and locks the message and signature for the recipient. The recipient opens it, then checks who sent it.</span>
+        </button>
+        <img class="index-inline" src="img/step-p2p-recipient.webp" width="720" height="790" loading="lazy" alt="The Peer-to-Peer recipient section showing a valid signature and the decrypted message.">
+      </li>
+    </ol>
+    <figure class="lock lock-frame" aria-live="polite">
+      <svg class="shackle" viewBox="0 0 200 110" aria-hidden="true"><path d="M44 110V66a56 56 0 0 1 112 0v22"/></svg>
+      <div class="lock-body">
+        <img id="step-frame" src="img/step-keys.webp" width="300" height="900" loading="lazy" alt="The sidebar after pressing Generate New RSA Keypair: a green success note, then the new private key and public key in PEM text boxes, each with a download button.">
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="tamper" id="tamper" aria-labelledby="tamper-title" data-state="changed">
+  <div class="tamper-text reveal">
+    <h2 id="tamper-title">Change one word and it <span id="tamper-word">fails</span></h2>
+    <p id="tamper-sentence">Alice signed "lend Bob 20 dollars". Someone changed it to 200. The app checks the signature and says no, and says why.</p>
+    <div class="switch" role="radiogroup" aria-label="Which message to check">
+      <button type="button" role="radio" aria-checked="false" data-state="original">The message Alice signed</button>
+      <button type="button" role="radio" aria-checked="true" data-state="changed">The changed message</button>
+    </div>
+  </div>
+  <div class="tamper-shot">
+    <img id="tamper-img" src="img/step-verify-bad.webp" width="720" height="600" loading="lazy" alt="The Verify section with the message changed to 200 dollars and a red note: Verification failed, the signature does not match this message and public key.">
+  </div>
+</section>
+
+<section class="inside" id="inside" aria-labelledby="inside-title">
+  <div class="inside-head reveal">
+    <h2 id="inside-title">What is inside</h2>
+    <p>The app uses the Python cryptography library with today's recommended settings, not textbook RSA.</p>
+  </div>
+  <ul class="tiles">
+    <li class="reveal"><div class="tile t-a"><span class="spec">65537</span></div><h3>RSA keys</h3><p>2048, 3072 or 4096 bits, public exponent 65537, saved as PKCS#8 and SubjectPublicKeyInfo PEM.</p></li>
+    <li class="reveal wide"><div class="tile t-b"><span class="spec">OAEP + SHA-256</span></div><h3>Encryption padding</h3><p>RSA-OAEP with SHA-256 and MGF1. It adds random bytes, so the same message never locks the same way twice.</p></li>
+    <li class="reveal"><div class="tile t-c"><span class="spec">PSS</span></div><h3>Signatures</h3><p>RSA-PSS with SHA-256 and the longest salt. The safer of the two RSA signing schemes.</p></li>
+    <li class="reveal"><div class="tile t-b"><span class="spec">AES-256</span></div><h3>Long messages</h3><p>Sign-then-encrypt locks the message with AES-256-GCM and a fresh 96-bit nonce, and wraps only the AES key with RSA.</p></li>
+    <li class="reveal"><div class="tile t-a"><span class="spec">190</span></div><h3>The size limit</h3><p>Bytes a 2048-bit key can lock with OAEP and SHA-256. The app now says so instead of a bare error.</p></li>
+    <li class="reveal"><div class="tile t-c"><span class="spec">9 tests</span></div><h3>Checked end to end</h3><p>Streamlit's AppTest drives the real app: round trips, wrong keys, changed messages, changed ciphertext.</p></li>
+  </ul>
+</section>
+
+<section class="limits" id="limits" aria-labelledby="limits-title">
+  <h2 id="limits-title" class="reveal">What it does not protect</h2>
+  <div class="cards">
+    <details name="limits" open class="c1">
+      <summary><span class="tab">Purpose</span><span class="q">Can I use it for real secrets?</span></summary>
+      <p>No. It is a teaching app. It has not been reviewed by a security expert, and it is built to show each step, not to keep keys safe.</p>
+    </details>
+    <details name="limits" class="c2">
+      <summary><span class="tab">Hosting</span><span class="q">Where do my keys go?</span></summary>
+      <p>Streamlit runs your Python on a server. If you open someone else's copy of the app on the web, every key you paste or make there passes through their server. Run it on your own computer.</p>
+    </details>
+    <details name="limits" class="c3">
+      <summary><span class="tab">Key files</span><span class="q">Are downloaded keys protected?</span></summary>
+      <p>No. The private key downloads as a plain PEM file with no password. The app never writes keys to disk or logs them by itself, but a downloaded file is only as safe as the folder you put it in.</p>
+    </details>
+    <details name="limits" class="c1">
+      <summary><span class="tab">Recipient</span><span class="q">Does sign-then-encrypt prove who it was for?</span></summary>
+      <p>Not quite. The signature covers the message but not the recipient's name. Bob could open Alice's signed message and lock it again for Carol, and it would still check out. Real protocols put the recipient inside what is signed.</p>
+    </details>
+    <details name="limits" class="c2">
+      <summary><span class="tab">Scope</span><span class="q">What is missing?</span></summary>
+      <p>No passwords on private keys, no files (text only), no several recipients at once, and no newer curves such as Ed25519 or X25519. The README lists these as ideas.</p>
+    </details>
+  </div>
+</section>
+
+<section class="run" id="run" aria-labelledby="run-title">
+  <div class="run-text">
+    <h2 id="run-title">Run it on your computer</h2>
+    <p>You need Python 3.10 or newer. It was last checked on Python 3.14 with Streamlit 1.68 and cryptography 51.</p>
+    <p>Streamlit prints a local address, usually <code>http://localhost:8501</code>. Open it in your browser. To run the tests, install <code>pytest</code> as well and run <code>python -m pytest</code>.</p>
+  </div>
+  <pre class="run-code"><code>git clone https://github.com/rafsunsheikh/asymmetric_encryption.git
+cd asymmetric_encryption
+python -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+streamlit run app_2.py --server.address 127.0.0.1</code></pre>
+</section>
+
+</main>
+
+<footer class="foot" aria-labelledby="foot-title">
+  <svg class="mark" viewBox="0 0 1200 300" role="img" aria-labelledby="foot-title">
+    <rect x="0" y="120" width="290" height="180"/>
+    <rect x="294" y="60" width="290" height="240"/>
+    <rect x="588" y="0" width="300" height="300"/>
+    <path d="M892 300V150a154 154 0 0 1 308 0v150h-60V150a94 94 0 0 0-188 0v150z"/>
+  </svg>
+  <h2 id="foot-title" class="foot-name">asymmetric_encryption</h2>
+  <div class="foot-cols">
+    <div>
+      <h3>Project</h3>
+      <ul>
+        <li><a href="https://github.com/rafsunsheikh/asymmetric_encryption">Code on GitHub</a></li>
+        <li><a href="https://github.com/rafsunsheikh/asymmetric_encryption#readme">README</a></li>
+        <li><a href="https://github.com/rafsunsheikh/asymmetric_encryption/blob/main/LICENSE">MIT licence</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Built with</h3>
+      <ul>
+        <li><a href="https://streamlit.io/">Streamlit</a> (Apache 2.0)</li>
+        <li><a href="https://cryptography.io/">cryptography</a> (Apache 2.0 or BSD)</li>
+        <li><a href="https://github.com/schibsted/schibsted-grotesk">Schibsted Grotesk</a> (SIL OFL 1.1)</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Author</h3>
+      <ul>
+        <li><a href="https://rafsunsheikh.github.io/">MD Rafsun Sheikh</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot-last">
+    <p>© 2025 MD Rafsun Sheikh. For learning, not for protecting real data.</p>
+    <a class="btn btn-small" href="#top">Back to top</a>
+  </div>
+</footer>
+
+<script src="main.js" defer></script>
+</body>
+</html>

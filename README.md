@@ -1,168 +1,130 @@
-# 🔐 Asymmetric Cryptography Demonstration — Streamlit App
+# Asymmetric Cryptography Demonstration: a Streamlit app
 
-A hands-on Streamlit application that demonstrates **public-key encryption**, **digital signatures**, and a **peer-to-peer (sign-then-encrypt) messaging workflow**. It’s designed for teaching and experimentation, not for production secrets.
+A hands-on Streamlit app that shows **public-key encryption**, **digital signatures** and a **peer-to-peer (sign-then-encrypt) message**, one step at a time.
 
----
+**For learning only.** It is a teaching tool. It has not had a security review, and it is built to show each step, not to keep keys safe. Do not paste real private keys into it, and do not use it to protect real data.
 
-## ✨ What this app shows
-
-1. **Encrypt / Decrypt (Confidentiality)**
-
-   * Encrypt with the **recipient’s public key**.
-   * Decrypt with the **recipient’s private key**.
-
-2. **Sign / Verify (Authenticity & Integrity)**
-
-   * Sign with the **sender’s private key**.
-   * Verify with the **sender’s public key**.
-
-3. **Peer-to-Peer (Sign + Encrypt)**
-
-   * **Sender:** Sign the plaintext with **sender’s private key**, then encrypt `{message, signature}` with **recipient’s public key**.
-   * **Recipient:** Decrypt with **recipient’s private key**, then verify with **sender’s public key**.
-
-> This maps to the common “sign-then-encrypt” pattern: confidentiality + sender authenticity + message integrity.
+Project page: https://rafsunsheikh.github.io/asymmetric_encryption/
 
 ---
 
-## 🧠 Cryptography under the hood
+## What the app shows
 
-* **Keys:** RSA (2048/3072/4096 bits) with public exponent 65537.
-* **Encryption:** **RSA-OAEP** with **SHA-256** (OAEP + MGF1(SHA-256)).
-* **Signatures:** **RSA-PSS** with **SHA-256** (PSS + MGF1(SHA-256), MAX\_LENGTH salt).
-* **Encoding:** Binary artifacts (ciphertexts, signatures) are Base64 to make copying/sharing easy.
-* **Formats:** Keys are PEM. App accepts and displays standard PEM blocks.
+1. **Encrypt and decrypt (keeping a message private)**
+   * Encrypt with the **recipient's public key**.
+   * Decrypt with the **recipient's private key**.
 
-Why sign-then-encrypt?
+2. **Sign and verify (proving who wrote it, and that it was not changed)**
+   * Sign with the **sender's private key**.
+   * Verify with the **sender's public key**.
 
-* “Encrypting with a private key” isn’t a confidentiality primitive—it’s a **signature**. To achieve both confidentiality and authenticity: **sign** (with private key) → **encrypt** (with recipient’s public key). The receiver **decrypts** → **verifies**.
+3. **Peer-to-peer (sign, then encrypt)**
+   * **Sender:** sign the message with the sender's private key, then lock `{message, signature}` for the recipient.
+   * **Recipient:** open it with the recipient's private key, then check the signature with the sender's public key.
+
+This is the common "sign-then-encrypt" pattern: the message stays private, and the recipient can check who sent it and that it was not changed.
 
 ---
 
-## 📦 Requirements
+## The cryptography inside
 
-* Python 3.10+ (recommended)
-* Packages:
+* **Keys:** RSA, 2048, 3072 or 4096 bits, public exponent 65537, shown as PEM (PKCS#8 private key, SubjectPublicKeyInfo public key).
+* **Encryption:** RSA-OAEP with SHA-256 (MGF1 with SHA-256).
+* **Signatures:** RSA-PSS with SHA-256 (MGF1 with SHA-256, longest salt).
+* **Peer-to-peer messages:** the signed message is locked with AES-256-GCM using a fresh random key and a 96-bit nonce. Only that AES key is locked with RSA-OAEP. This is called hybrid encryption, and it is how real systems send long messages.
+* **Encoding:** ciphertexts and signatures are shown as Base64 so they are easy to copy.
 
-  * `streamlit`
-  * `cryptography`
+Why sign, then encrypt? "Encrypting with a private key" does not keep anything secret; it is really a signature. To get both privacy and proof of the sender, you **sign** with your private key and then **encrypt** for the recipient's public key. The recipient **decrypts**, then **verifies**.
 
-Install:
+---
+
+## Run it on your computer
+
+You need Python 3.10 or newer.
 
 ```bash
-# (Optional) create and activate a virtual environment
+git clone https://github.com/rafsunsheikh/asymmetric_encryption.git
+cd asymmetric_encryption
+
 python -m venv .venv
+# macOS or Linux
+source .venv/bin/activate
 # Windows
 .venv\Scripts\activate
-# macOS/Linux
-source .venv/bin/activate
 
 pip install --upgrade pip
-pip install streamlit cryptography
+pip install -r requirements.txt
+streamlit run app_2.py
 ```
 
----
+Streamlit prints a local address, for example `http://localhost:8501`. Open it in your browser.
 
-## ▶️ Run the app
-
-Save the code as `app.py` (or `streamlit_app.py`) and run:
+### Run the tests
 
 ```bash
-streamlit run app.py
+pip install -r requirements-dev.txt
+python -m pytest
 ```
 
-Streamlit will print a local URL (e.g., `http://localhost:8501`). Open it in your browser.
+The tests use Streamlit's own test runner to click through the app. They check that generated keys fill every key box, that messages round-trip, and that each refusal gives the right reason: a message that is too long, the wrong private key, a changed message, the wrong sender, and a changed peer-to-peer ciphertext.
 
 ---
 
-## 🧭 App structure & UI
+## How the app is laid out
 
-* **Sidebar → Key Generation**
-
-  * Choose RSA key size.
-  * Generate key pair (in-memory).
-  * View/download your **Private Key (PEM)** and **Public Key (PEM)**.
+* **Sidebar, Key Generation**
+  * Choose the RSA key size and press **Generate New RSA Keypair**.
+  * The new private and public keys appear as PEM text and are copied into every key box in the tabs.
+  * You can download them as files.
 
 * **Tabs**
-
-  1. **Encrypt / Decrypt**
-
-     * Encrypt with a **recipient’s public key**.
-     * Decrypt with **your private key**.
-  2. **Sign / Verify**
-
-     * Sign a message with **your private key**.
-     * Verify a signature with a **signer’s public key**.
-  3. **Peer-to-Peer (Sign + Encrypt)**
-
-     * **Sender**: Sign with sender private key → Encrypt for recipient public key.
-     * **Recipient**: Decrypt with recipient private key → Verify with sender public key.
-
-Each action yields Base64 outputs for easy copy/share and includes download buttons.
+  1. **Encrypt / Decrypt**: encrypt with a recipient's public key, decrypt with your private key.
+  2. **Sign / Verify**: sign with your private key, verify with the signer's public key.
+  3. **Peer-to-Peer (Sign + Encrypt)**: the sender signs and locks; the recipient opens and verifies.
 
 ---
 
-## 🧪 Step-by-step usage
+## Step by step
 
-### 1) Generate or load keys
+### 1. Make or load keys
 
-* Use the sidebar to **Generate New RSA Keypair**.
-* Download your keys if needed.
-* You can also paste external PEMs into the text areas.
+* In the sidebar, press **Generate New RSA Keypair**.
+* Or paste your own PEM keys into the boxes.
 
-### 2) Encrypt / Decrypt (Confidentiality)
+### 2. Encrypt and decrypt
 
-* **Encrypt** tab:
+* **Encrypt:** paste the recipient's public key, type a message, press **Encrypt**, and copy the Base64 ciphertext.
+* **Decrypt:** paste your private key and the ciphertext, press **Decrypt**, and read the message.
 
-  * Paste **Recipient Public Key (PEM)**.
-  * Enter plaintext → **Encrypt** → copy/download Base64 ciphertext.
-* **Decrypt** tab:
+A 2048-bit key with OAEP and SHA-256 can lock at most 190 bytes. Longer messages are refused with that limit in the message; use the peer-to-peer tab for them.
 
-  * Paste **Your Private Key (PEM)** and **Ciphertext (Base64)** → **Decrypt** → plaintext appears.
+### 3. Sign and verify
 
-### 3) Sign / Verify (Authenticity)
+* **Sign:** paste your private key, type a message, press **Sign**, and copy the Base64 signature.
+* **Verify:** paste the signer's public key, the original message and the signature, then press **Verify**. If one character of the message changed, verification fails and says so.
 
-* **Sign**:
+### 4. Peer-to-peer
 
-  * Paste **Your Private Key (PEM)**.
-  * Enter message → **Sign** → copy/download **Signature (Base64)**.
-* **Verify**:
-
-  * Paste **Signer’s Public Key (PEM)**, the **Original Message**, and the **Signature (Base64)** → **Verify**.
-
-### 4) Peer-to-Peer (Sign + Encrypt)
-
-* **Sender**:
-
-  * Paste **Sender’s Private Key (PEM)** and **Recipient’s Public Key (PEM)**.
-  * Enter message → **Create Encrypted P2P Message** → copy/download Base64 ciphertext.
-* **Recipient**:
-
-  * Paste **Recipient’s Private Key (PEM)**, **Sender’s Public Key (PEM)**, and the P2P **Ciphertext (Base64)**.
-  * Click **Decrypt & Verify** → see plaintext and signature verification result.
-
-**ASCII flow (P2P):**
+* **Sender:** paste the sender's private key and the recipient's public key, type a message, press **Create Encrypted P2P Message**, and copy the result.
+* **Recipient:** paste the recipient's private key, the sender's public key and the message, then press **Decrypt & Verify**.
 
 ```
-Sender:  msg ──sign(priv_S)──> signature
-         bundle = { msg, signature }
-         bundle ──encrypt(pub_R)──> ciphertext  ─────┐
-                                                    ▼
-Recipient: ciphertext ──decrypt(priv_R)──> bundle = { msg, signature }
-           verify(signature, msg, pub_S)  → VALID? → msg
+Sender:    signature = sign(message, sender private key)
+           aes_key   = new random 256-bit key
+           c         = AES-GCM(aes_key, {message, signature})
+           k         = RSA-OAEP(aes_key, recipient public key)
+           send {k, nonce, c}
+
+Recipient: aes_key              = RSA-OAEP open(k, recipient private key)
+           {message, signature} = AES-GCM open(c, aes_key)
+           verify(signature, message, sender public key)
 ```
 
 ---
 
-## 🔑 Key handling & formats
+## Keys and formats
 
-* **PEM headers are required**, e.g.:
-
-  ```
-  -----BEGIN PRIVATE KEY-----
-  (base64)
-  -----END PRIVATE KEY-----
-  ```
+* PEM headers are required, for example:
 
   ```
   -----BEGIN PUBLIC KEY-----
@@ -170,138 +132,80 @@ Recipient: ciphertext ──decrypt(priv_R)──> bundle = { msg, signature }
   -----END PUBLIC KEY-----
   ```
 
-* Keys generated in the app are **not** password-protected (for demo simplicity).
-
-* Data stays **in memory** during a session. Always treat private keys as sensitive.
-
----
-
-## 🔒 Security notes (important)
-
-* This is a **teaching tool**. Do **not** paste real production keys or confidential data.
-* No transport/at-rest encryption beyond your host environment/browser.
-* RSA-OAEP/RSA-PSS are modern/secure choices, but real systems should:
-
-  * Use audited libraries and formal key management.
-  * Prefer hybrid encryption (RSA to wrap a symmetric key; symmetric cipher for bulk data).
-  * Implement secure storage and authenticated channels.
+* Keys made in the app have **no password**, to keep the demo simple.
+* Keys stay in memory for your session. The app does not write them to disk or log them. Downloading them is your choice, and the downloaded files are not encrypted.
 
 ---
 
-## 🧱 Limitations
+## Limits
 
-* RSA is inefficient for large payloads. This demo encrypts the JSON `{message, signature}` directly. In production, you’d:
-
-  1. Generate a random symmetric key,
-  2. Encrypt the message with that symmetric key (e.g., AES-GCM),
-  3. Encrypt the symmetric key with RSA-OAEP.
-* Keys are unencrypted PKCS#8 PEMs in memory.
-* No multi-recipient or streaming support.
+* **Learning only.** See the note at the top.
+* **Hosting:** if you run the app on a server, that server sees every key you paste. Run it on your own computer.
+* **Recipient binding:** sign-then-encrypt signs the message but not the recipient's name. Bob could open Alice's signed message and lock it again for Carol, and the signature would still check out. Real protocols put the recipient inside what is signed.
+* No password-protected keys, no multiple recipients, no files, no streaming.
 
 ---
 
-## 🛠️ Troubleshooting
+## Troubleshooting
 
-### “StreamlitDuplicateElementId”
+### "Decryption failed"
 
-**Error:**
+* The message was locked for a different public key, or the ciphertext was changed. Use the private key that matches the public key it was locked with, and copy the Base64 text exactly.
 
-```
-streamlit.errors.StreamlitDuplicateElementId: There are multiple `text_area` elements with the same auto-generated ID...
-```
+### "Verification failed"
 
-**Cause:** Multiple widgets share the same label/params.
+* Use the exact original message, the exact Base64 signature, and the **signer's** public key.
 
-**Fix:** Give each widget a unique `key=`:
+### Installing `cryptography`
 
-```python
-st.text_area("Your Private Key (PEM)", key="sign_my_private_key", ...)
-st.text_area("Your Private Key (PEM)", key="decrypt_my_private_key", ...)
-```
-
-### “Encryption failed” / “Decryption failed”
-
-* Ensure you used **recipient’s public key** for encryption and the **matching private key** for decryption.
-* Verify PEM formatting (no extra spaces/line breaks in the header/footer).
-* Check that the ciphertext is **exactly** the Base64 output produced by the app.
-
-### “Verification failed”
-
-* Ensure the **exact original message** and the **Base64 signature** are provided.
-* Make sure you’re using the **signer’s** public key (not someone else’s).
-
-### Installing `cryptography` issues (Windows/macOS/Linux)
-
-* Update pip: `pip install --upgrade pip`
-* If build tools are required, install a prebuilt wheel by using the latest pip or Python distribution. On some systems you may need OS dependencies for OpenSSL.
+* Update pip first: `pip install --upgrade pip`. Recent pip versions install a prebuilt wheel, so you usually do not need build tools.
 
 ---
 
-## 🧯 Code organization (single-file app)
+## Code layout (one file)
 
 ```
-app.py
- ├─ Sidebar: Key generation + PEM views/downloads
- ├─ Tab 1: Encrypt/Decrypt (RSA-OAEP)
- ├─ Tab 2: Sign/Verify (RSA-PSS)
- └─ Tab 3: Peer-to-Peer (Sign + Encrypt)
-```
-
-Key helper functions:
-
-* `load_public_key(pem_str)`
-* `load_private_key(pem_str)`
-* `b64e(bytes) -> str`
-* `b64d(str) -> bytes`
-
----
-
-## 🔌 API & dependencies
-
-* **Streamlit** — UI components and app runtime.
-* **cryptography** — RSA primitives, padding, hashing, and PEM serialization.
-
-Imports used:
-
-```python
-from cryptography.hazmat.primitives.asymmetric import rsa, padding
-from cryptography.hazmat.primitives import serialization, hashes
-from cryptography.hazmat.backends import default_backend
+app_2.py
+ ├─ Sidebar: key generation, PEM views and downloads
+ ├─ Tab 1: Encrypt / Decrypt (RSA-OAEP)
+ ├─ Tab 2: Sign / Verify (RSA-PSS)
+ └─ Tab 3: Peer-to-Peer (sign with RSA-PSS, lock with AES-GCM and RSA-OAEP)
+tests/test_app.py: end-to-end tests with Streamlit's AppTest
+docs/: the project page
 ```
 
 ---
 
-## 🧩 Extending the app (ideas)
+## Ideas for extending it
 
-* **Hybrid encryption** with AES-GCM + RSA-OAEP key wrapping.
-* **Key passphrase support** (encrypt private keys on disk).
-* **Key import/export** in multiple formats (PKCS#1, JWK).
-* **Multiple recipients** (encrypt same payload key for N recipients).
-* **File encryption/signing** (upload/download files, not just text).
-* **Audit log** (hash of actions, timestamps, nonces).
-* **ECDSA / Ed25519** signatures and **X25519** for key agreement.
-
----
-
-## 🙋‍♀️ FAQ
-
-**Q:** Can I “encrypt with a private key and decrypt with a public key”?
-**A:** That’s effectively a **signature** use-case (authenticity). For confidentiality, you encrypt with the **recipient’s public key** and decrypt with the **recipient’s private key**. The **Peer-to-Peer** tab combines both requirements safely via **sign-then-encrypt**.
-
-**Q:** Why do I see Base64 instead of binary?
-**A:** It’s easier to copy/paste and share. Binary would not be convenient in a text UI.
-
-**Q:** Are the generated keys secure?
-**A:** They’re generated with the `cryptography` library, but the app **does not** provide secure storage. Treat it as a learning tool only.
+* Password-protected private keys.
+* More key formats (PKCS#1, JWK).
+* Several recipients for one message.
+* Signing and locking files, not only text.
+* Ed25519 signatures and X25519 key agreement.
+* Putting the recipient's identity inside the signature.
 
 ---
 
-## 📄 License
+## Questions
 
-MIT
+**Can I encrypt with a private key and decrypt with a public key?**
+That is really a signature (it proves who wrote it). To keep a message private you encrypt with the recipient's public key. The peer-to-peer tab combines both.
+
+**Why Base64 and not raw bytes?**
+Base64 is easy to copy and paste in a text box.
+
+**Are the generated keys safe?**
+They are made with the `cryptography` library, but the app does not store them safely. Treat it as a learning tool only.
 
 ---
 
-## 🙌 Acknowledgements
+## Credits
 
-Built with ❤️ using [Streamlit](https://streamlit.io/) and [cryptography](https://cryptography.io/).
+* [Streamlit](https://streamlit.io/), Apache License 2.0.
+* [cryptography](https://cryptography.io/), Apache License 2.0 or BSD licence.
+* The project page uses [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk), SIL Open Font License 1.1 (copy in `docs/fonts/OFL.txt`).
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). Copyright (c) 2025 MD Rafsun Sheikh.
