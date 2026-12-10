@@ -1,2 +1,2 @@
-streamlit
-cryptography
+streamlit>=1.40
+cryptography>=42
